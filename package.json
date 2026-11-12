@@ -1,0 +1,17 @@
+{
+  "name": "notetex-monorepo",
+  "private": true,
+  "version": "0.3.0",
+  "description": "NoteTeX Studio - AI Notes to LaTeX & Docsity-Ready PDF Monorepo (Phases 1-3)",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=apps/web",
+    "build": "npm run build --workspace=packages/shared-ast && npm run build --workspace=packages/latex-compiler && npm run build --workspace=packages/ai-pipeline && npm run build --workspace=apps/web",
+    "build:packages": "npm run build --workspace=packages/shared-ast && npm run build --workspace=packages/latex-compiler && npm run build --workspace=packages/ai-pipeline",
+    "test": "npm run test --workspace=packages/shared-ast && npm run test --workspace=packages/latex-compiler && npm run test --workspace=packages/ai-pipeline",
+    "typecheck": "npm run typecheck --workspace=packages/shared-ast && npm run typecheck --workspace=packages/latex-compiler && npm run typecheck --workspace=packages/ai-pipeline && npm run typecheck --workspace=apps/web"
+  }
+}
