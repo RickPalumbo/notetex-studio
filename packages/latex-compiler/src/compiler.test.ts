@@ -90,6 +90,13 @@ test("sanitizeLatexFragment blocks dangerous TeX primitives", () => {
   assert.equal(cleaned.includes("\\input"), false);
 });
 
+test("generateLatexSource formats table headers with \\textbf without escaping the command", () => {
+  const doc = makeSampleDoc("dispensa-universitaria", false);
+  const generated = generateLatexSource(doc);
+  assert.match(generated.tex, /\\textbf\{Sistema\} & \\textbf\{Trasformazione\} & \\textbf\{Jacobiano\}/);
+  assert.equal(generated.tex.includes("\\textbackslash{}textbf"), false);
+});
+
 test("generateLatexSource + compileLatexToPdf compiles all 3 templates cleanly with Tectonic", async () => {
   const configs: Array<{ template: TemplateId; docsity: boolean }> = [
     { template: "dispensa-universitaria", docsity: true },
@@ -104,8 +111,7 @@ test("generateLatexSource + compileLatexToPdf compiles all 3 templates cleanly w
 
     const compiled = await compileLatexToPdf({
       tex: generated.tex,
-      offline: true,
-      timeoutMs: 45000,
+      timeoutMs: 120000,
     });
 
     assert.equal(
@@ -119,14 +125,12 @@ test("generateLatexSource + compileLatexToPdf compiles all 3 templates cleanly w
 
 test("validateTikzSnippet catches invalid TikZ and passes valid TikZ", async () => {
   const valid = await validateTikzSnippet(
-    "\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}",
-    { offline: true }
+    "\\begin{tikzpicture}\\draw (0,0) -- (1,1);\\end{tikzpicture}"
   );
   assert.equal(valid.valid, true);
 
   const invalid = await validateTikzSnippet(
-    "\\begin{tikzpicture}\\undefinedtikzmacro{foo}\\end{tikzpicture}",
-    { offline: true }
+    "\\begin{tikzpicture}\\undefinedtikzmacro{foo}\\end{tikzpicture}"
   );
   assert.equal(invalid.valid, false);
 });

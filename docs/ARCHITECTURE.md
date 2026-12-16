@@ -1,35 +1,119 @@
-# NoteTeX Studio — Architettura & Blueprint di Sviluppo
+# NoteTeX Studio — System Architecture
 
-## Visione del Prodotto
-**NoteTeX Studio** trasforma foto di appunti scritti a mano, lavagne, slide e documenti (PDF, DOCX, immagini) in documenti editoriali **LaTeX (`.tex`)** e **PDF pronti per la stampa o la vendita su Docsity**, attraverso un flusso lineare in **4 passaggi** senza richiedere alcuna conoscenza di sintassi LaTeX.
+## 1. Design Philosophy
 
----
+**NoteTeX Studio** bridges unstructured academic inputs (handwritten notebooks, whiteboard photos, PDFs, DOCX, Markdown) and strict typographic output (`.tex` and compiled PDFs) without exposing end users to LaTeX syntax errors.
 
-## Principi Architetturali (Condivisi)
-1. **Rappresentazione Intermedia a Blocchi (`DocumentAST` JSON):**
-   - L'AI non genera `.tex` grezzo fragile, ma un AST tipizzato e validato con Zod (`packages/shared-ast`).
-   - L'editor visuale modifica l'AST (blocchi stile Notion + tastiera matematica **MathLive**).
-   - Il compilatore deterministico (`packages/latex-compiler`) traduce l'AST in codice LaTeX sintatticamente garantito e compilabile in PDF completo.
-2. **Pipeline AI/OCR Ibrida con Fallback Sicuro (`packages/ai-pipeline`):**
-   - Modello multimodale **Gemini 3.8 Flash** via `@google/genai` (Interactions API + Structured JSON Output) per testo, formule matematiche, tabelle e classificazione semantica (*Teorema, Definizione, Dimostrazione, Esempio*).
-   - Pre-processing immagini con `sharp` (auto-orientamento, normalizzazione contrasto, rimozione sfondi a quadretti/righe, ritaglio automatico figure).
-   - **TikZ con Sandbox & Fallback:** Gli schemi semplici generati in TikZ vengono compilati isolatamente; in caso di errore o per disegni complessi, fallback automatico all'immagine ritagliata e pulita.
-   - **Modalità Offline / Demo Integrata:** Se `GEMINI_API_KEY` non è impostata, la pipeline elabora comunque file DOCX/Markdown/Testo e campioni immagine realistici per consentire sviluppo, test ed esplorazione locale completa.
-3. **Doppia Anteprima Ibrida:**
-   - **Istantanea (0ms):** Rendering HTML/CSS + **KaTeX** sincronizzato al 100% con il template selezionato (*Appunti Rapidi*, *Dispensa Universitaria*, *Formulario*).
-   - **PDF Reale in Cloud/Locale:** Compilazione asincrona tramite **Tectonic** in sandbox isolata per anteprima tipografica esatta e download del PDF completo (e `.zip` con `.tex` + asset).
-4. **Monorepo TypeScript (Web + Mobile Ready):**
-   - `packages/shared-ast`: Modelli dati, schemi Zod, tipi API, costanti template e piani tariffari.
-   - `packages/latex-compiler`: Generatore `.tex` deterministico, sanitizzatore/escaping sicuro, sandbox compiler runner (Tectonic).
-   - `packages/ai-pipeline`: Preprocessing immagini (`sharp`), client `@google/genai`, parser DOCX/Testo, pipeline conversione con fallback.
-   - `apps/web`: Web App **Next.js (App Router)** completa (Dashboard, Uploader 4-step, Editor Split-Screen, Kit Docsity-Ready, Pricing & Crediti, API REST/Sync).
-   - `apps/mobile` *(Fase 4)*: App **Expo (React Native)** che riusa `@notetex/shared-ast` e gli endpoint `/api/sync` e `/api/convert`.
+Rather than prompting an LLM to emit raw `.tex` directly, the system enforces a **typed compiler boundary**:
+
+1. **Structured Extraction**: Multimodal AI (`@google/genai`) and deterministic document parsers (`mammoth`, Markdown parser) produce a Zod-validated **Block AST** (`NoteDocument`).
+2. **Visual Refinement**: Users edit blocks in a split-screen React editor backed by **MathLive** and a **0ms KaTeX preview**, with low-confidence OCR blocks (`confidence < 0.78`) surfaced explicitly for review.
+3. **Deterministic Codegen & Sandboxed Compilation**: `@notetex/latex-compiler` translates the AST into safe `.tex` and compiles it inside an isolated temporary directory via **Tectonic**.
 
 ---
 
-## Roadmap di Implementazione
-- **Fase 1 (Completata in questo repo):** Monorepo, `shared-ast`, `latex-compiler` deterministico con 3 template + Kit Docsity-Ready + compiler runner Tectonic + suite di test.
-- **Fase 2 (Completata in questo repo):** `ai-pipeline` multimodale Gemini 3.8 Flash (`@google/genai`) + pre-processing `sharp` + parser DOCX + TikZ sandbox validation con fallback immagine + sistema crediti/piani.
-- **Fase 3 (Completata in questo repo):** Web App Next.js completa con flusso 4-step, editor a blocchi + MathLive, anteprima live KaTeX + PDF viewer reale, modale Docsity-Ready con generatore SEO, pagina Pricing Freemium Ibrido e API sync.
-- **Fase 4 (Prossimo step):** App Mobile Expo (`apps/mobile`) con scanner multi-pagina, push notifications e RevenueCat.
-- **Fase 5 (Prossimo step):** Beta universitaria, deploy produzione (Vercel + Worker Docker Tectonic + Supabase + Stripe).
+## 2. System Data Flow
+
+```mermaid
+flowchart TD
+  subgraph Ingestion["1. Ingestion & Preprocessing (packages/ai-pipeline)"]
+    U["Multipart Upload / Demo / Sync Capture"] --> T{"File Type"}
+    T -->|"DOCX"| M["mammoth Raw Text -> PlainText AST"]
+    T -->|"MD / TXT"| P["convertPlainTextToAst()"]
+    T -->|"Image / PDF"| S["Sharp preprocessNoteImage()<br/>(EXIF rotate, resize, contrast, sharpen)"]
+    S --> G{"GEMINI_API_KEY?"}
+    G -->|"Present"| AI["Gemini 3.8 Flash Interactions API<br/>(Structured JSON Schema)"]
+    G -->|"Absent"| FB["Local Fallback AST + Cleaned Page Asset"]
+  end
+
+  subgraph SelfHeal["2. TikZ Self-Healing"]
+    AI --> TK{"Block type == tikz?"}
+    TK -->|"Yes"| TV["validateTikzSnippet()<br/>(Isolated Tectonic 60s timeout)"]
+    TV -->|"Valid"| AST["NoteDocument (Zod-validated)"]
+    TV -->|"Compile Error + figureBox"| CR["cropFigureRegion() via Sharp -> PNG Asset"] --> AST
+    TK -->|"No"| AST
+    M --> AST
+    P --> AST
+    FB --> AST
+  end
+
+  subgraph Studio["3. Web Studio & Compilation (apps/web + packages/latex-compiler)"]
+    AST --> Store["Filesystem Store (data/db.json + assets + pdfs)"]
+    Store --> UI["Split-Screen Editor + MathLive + 0ms KaTeX Preview"]
+    UI --> Gen["generateLatexSource()<br/>(Escaping + 18 blocked TeX primitives)"]
+    Gen --> Tec["compileLatexToPdf()<br/>(Isolated os.tmpdir + Tectonic)"]
+    Tec --> Out["PDF Viewer / .pdf / .tex / .zip Kit"]
+  end
+```
+
+---
+
+## 3. Package Responsibilities
+
+### `@notetex/shared-ast` (`packages/shared-ast`)
+Single source of truth shared between backend routes, compiler, AI pipeline, and React client components:
+- **`NoteDocumentSchema`**: Zod schema defining document metadata, `DocsityMetadata` (university, degree course, subject, professor, academic year, author, TOC toggle, SEO fields), `DocumentAsset`, and a discriminated union of **9 block types**:
+  - `heading` (levels 1–3), `paragraph`, `math`, `callout` (`theorem`, `definition`, `proof`, `example`, `note`, `warning`), `list` (ordered/unordered), `table`, `tikz`, `figure`, and `code`.
+- **Template Registry (`TEMPLATE_DEFINITIONS`)**: Metadata for `appunti-rapidi`, `dispensa-universitaria`, and `formulario`.
+- **Metering & SEO (`BillingStateSchema`, `consumeCredits`, `generateDocsitySeoSuggestions`)**: Deducts monthly plan credits before non-expiring bonus credits and synthesizes SEO metadata from document headings and course attributes.
+
+### `@notetex/latex-compiler` (`packages/latex-compiler`)
+Deterministic AST-to-PDF engine:
+- **Context-Aware Escaping (`escape.ts`)**:
+  - `richTextToLatex` splits prose from inline `$...$` and display `$$...$$` math, converting `**bold**`, `*italic*`, and `` `code` `` while escaping LaTeX control characters (`#`, `$`, `%`, `&`, `_`, `{`, `}`, `~`, `^`, `\`) outside math spans.
+  - `sanitizeLatexFragment` strips 18 dangerous TeX primitives (`\write18`, `\immediate`, `\ShellEscape`, `\openin`, `\openout`, `\newwrite`, `\newread`, `\read`, `\readline`, `\catcode`, `\input`, `\include`, `\verbatiminput`, `\lstinputlisting`, `\documentclass`, `\usepackage`, `\directlua`, `\pgfplotstableread`).
+  - `sanitizeAssetFilename` normalizes paths to safe single-segment filenames before writing to the compilation sandbox.
+- **Template Engine (`templates.ts` & `generator.ts`)**:
+  - Configures XeTeX-compatible OpenType fonts (`texgyrepagella`, `texgyreheros`, `unicode-math`) and `tcolorbox` environments (`nttheorem`, `ntdefinition`, `ntproof`, `ntexample`, `ntnote`, `ntwarning`).
+  - Supports 3 distinct layouts: clean single-column notes, academic manual with optional `\begin{titlepage}` + `\tableofcontents`, and a dense 2-column formula sheet (`twocolumn` + scaled fonts).
+- **Sandboxed Runner (`compiler.ts`)**:
+  - Creates a fresh ephemeral directory under `os.tmpdir()` (`notetex-compile-*`), writes `document.tex` plus required binary assets, spawns `tectonic` with `windowsHide: true` and timeout enforcement, automatically retries online if an offline cache run fails (unless `TECTONIC_OFFLINE=true`), and cleans up the temp directory in `finally`.
+
+### `@notetex/ai-pipeline` (`packages/ai-pipeline`)
+Multimodal ingestion and document parsing:
+- **Image Preprocessing (`image-preprocess.ts`)**: Uses `sharp` to auto-orient via EXIF, cap width at `2000px`, normalize histogram, apply linear contrast (`1.22`, `-26`) to suppress lined/grid notebook paper, sharpen ink strokes, and crop normalized `[ymin, xmin, ymax, xmax]` regions (`0..1000`).
+- **Gemini 3.8 Flash OCR (`gemini-ocr.ts`)**: Calls `ai.interactions.create(...)` with `system_instruction` and a strict JSON schema (`GEMINI_JSON_SCHEMA`). Validates every TikZ block via `validateTikzSnippet`; falls back to cropping `figureBox` from the source page when TikZ fails compilation.
+- **DOCX & Plaintext/Markdown Parser (`docx-parser.ts`)**: Extracts text with `mammoth` and structurally groups headings, fenced code blocks, `$$...$$` display math, ordered/unordered lists, Markdown tables, and callout prefixes (`Teorema:`, `Definizione:`, `Dimostrazione:`, `Esempio:`, `Nota:`, `Attenzione:`).
+- **Demo & Synthetic Test Fixtures (`samples.ts`)**: Provides 3 seeded university documents and `generateSyntheticNotebookPng()` (an SVG-rendered lined notebook page rasterized through `sharp`) for offline E2E testing.
+
+### `apps/web` (`apps/web`)
+Next.js 16 App Router application:
+- **UI Components**: `Navbar`, `BlockEditor`, `MathVisualField` (MathLive wrapper), `KatexRenderer`, `LivePreview` (0ms HTML/KaTeX, real PDF iframe, `.tex` source viewer), `TemplateSidebar`, and `ExportModal`.
+- **Local Store (`apps/web/src/lib/store.ts`)**: Mutex-serialized JSON database (`data/db.json`) plus local `data/assets/` and `data/pdfs/` directories, auto-seeded on first boot and overrideable via `NOTETEX_DATA_DIR`.
+
+---
+
+## 4. TikZ Self-Healing Sequence
+
+```mermaid
+sequenceDiagram
+  participant User
+  participant Web as Next.js /api/convert
+  participant Sharp as Sharp Preprocessor
+  participant Gemini as Gemini 3.8 Flash
+  participant Compiler as Isolated Tectonic
+
+  User->>Web: Upload handwritten notes photo
+  Web->>Sharp: preprocessNoteImage(buffer)
+  Sharp-->>Web: Contrast-enhanced PNG
+  Web->>Gemini: Interactions API (image + JSON Schema)
+  Gemini-->>Web: AST with tikz block + figureBox [ymin,xmin,ymax,xmax]
+  Web->>Compiler: validateTikzSnippet(tikzCode)
+  alt TikZ compiles cleanly
+    Compiler-->>Web: { valid: true }
+    Web-->>User: Keeps native vector TikZ block
+  else TikZ syntax/macro error
+    Compiler-->>Web: { valid: false, error }
+    Web->>Sharp: cropFigureRegion(pageBuffer, figureBox)
+    Sharp-->>Web: Cropped figure PNG asset
+    Web-->>User: Attaches fallbackAssetId + warning (PDF guaranteed to compile)
+  end
+```
+
+---
+
+## 5. Key Engineering Trade-offs
+
+- **AST Boundary vs. Raw LLM LaTeX**: Constraining the VLM to a typed Zod block AST trades arbitrary LaTeX macro expressiveness for **guaranteed compilability**, instant HTML/KaTeX live preview without invoking a TeX binary on every keystroke, and structured block-level editing.
+- **Tectonic vs. Full TeX Live Docker Images**: Using Tectonic (~single binary + on-demand cached TeX bundles) reduces local setup and CI runner spin-up time from gigabytes to seconds while maintaining modern OpenType font and `tikz`/`tcolorbox` support.
+- **Filesystem Store vs. Managed DB in MVP**: `apps/web/src/lib/store.ts` uses an in-process async mutex over atomic temp-file writes (`db.json.tmp` → `rename`) so evaluators can run the entire stack locally with zero external databases, while cleanly isolating persistence behind async repository functions ready for Postgres/S3 in production.

@@ -20,6 +20,14 @@ jobs:
           node-version: "22"
           cache: "npm"
 
+      - name: Cache Tectonic TeX bundle
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/Tectonic
+          key: ${{ runner.os }}-tectonic-${{ hashFiles('packages/latex-compiler/src/templates.ts') }}
+          restore-keys: |
+            ${{ runner.os }}-tectonic-
+
       - name: Install Tectonic (LaTeX engine)
         run: |
           curl --proto '=https' --tlsv1.2 -fsSL https://drop-sh.fullyjustified.net | sh
@@ -27,6 +35,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Build internal workspace packages
+        run: npm run build:packages
 
       - name: Typecheck all workspaces
         run: npm run typecheck

@@ -188,7 +188,7 @@ export async function validateTikzSnippet(
     tex: standaloneTex,
     tectonicPath: options?.tectonicPath,
     offline: options?.offline,
-    timeoutMs: 20000,
+    timeoutMs: 60000,
   });
 
   return {

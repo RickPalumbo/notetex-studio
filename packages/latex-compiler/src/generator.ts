@@ -65,10 +65,12 @@ function renderBlock(
       const colSpec = Array.from({ length: cols }, () => "X").join(" ");
       const padRow = (row: string[]) =>
         Array.from({ length: cols }, (_, i) => richTextToLatex(row[i] ?? "")).join(" & ");
+      const padHeaderRow = (row: string[]) =>
+        Array.from({ length: cols }, (_, i) => `\\textbf{${richTextToLatex(row[i] ?? "")}}`).join(" & ");
 
       const headerLine =
         block.headers.length > 0
-          ? `${padRow(block.headers.map((h) => `\\textbf{${h}}`))} \\\\\n\\midrule`
+          ? `${padHeaderRow(block.headers)} \\\\\n\\midrule`
           : "";
       const bodyLines = block.rows.map((r) => `${padRow(r)} \\\\`).join("\n");
       const caption = block.caption

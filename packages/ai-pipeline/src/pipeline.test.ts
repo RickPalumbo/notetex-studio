@@ -59,8 +59,7 @@ test("Full end-to-end: synthetic note image -> pipeline -> AST -> LaTeX -> Tecto
   const compiled = await compileLatexToPdf({
     tex: generated.tex,
     assets: res.assetBuffers.map((a) => ({ filename: a.asset.filename, buffer: a.buffer })),
-    offline: true,
-    timeoutMs: 45000,
+    timeoutMs: 120000,
   });
 
   assert.equal(compiled.success, true, compiled.errorMessage ?? compiled.logs);
@@ -70,6 +69,6 @@ test("Full end-to-end: synthetic note image -> pipeline -> AST -> LaTeX -> Tecto
 test("Demo sample builds and compiles cleanly", async () => {
   const doc = buildDemoNoteDocument("analisi-2-polimi", "demo-analisi-2");
   const { tex } = generateLatexSource(doc);
-  const compiled = await compileLatexToPdf({ tex, offline: true, timeoutMs: 45000 });
+  const compiled = await compileLatexToPdf({ tex, timeoutMs: 120000 });
   assert.equal(compiled.success, true, compiled.errorMessage ?? compiled.logs);
 });
