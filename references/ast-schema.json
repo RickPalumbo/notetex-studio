@@ -1,0 +1,131 @@
+{
+  "type": "object",
+  "required": [
+    "title",
+    "courseTag",
+    "blocks"
+  ],
+  "properties": {
+    "title": {
+      "type": "string",
+      "description": "Titolo accademico sintetico e chiaro del documento in italiano (o lingua degli appunti)."
+    },
+    "courseTag": {
+      "type": "string",
+      "description": "Nome breve della materia universitaria, es. 'Analisi Matematica II', 'Fisica I', 'Economia'."
+    },
+    "suggestedTemplate": {
+      "type": "string",
+      "enum": [
+        "appunti-rapidi",
+        "dispensa-universitaria",
+        "formulario"
+      ]
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "heading",
+              "paragraph",
+              "math",
+              "callout",
+              "list",
+              "table",
+              "tikz",
+              "figure",
+              "code"
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "description": "Confidenza OCR stimata tra 0 e 1 (abbassa sotto 0.78 se la grafia è ambigua)."
+          },
+          "level": {
+            "type": "integer",
+            "description": "Livello titolo 1, 2 o 3 (per heading)."
+          },
+          "text": {
+            "type": "string",
+            "description": "Testo con eventuale matematica inline racchiusa tra $...$ (per heading o paragraph)."
+          },
+          "latex": {
+            "type": "string",
+            "description": "Formula matematica LaTeX pura senza $$ esterni (per block math)."
+          },
+          "caption": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string",
+            "enum": [
+              "theorem",
+              "definition",
+              "proof",
+              "example",
+              "note",
+              "warning"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "Titolo del box (es. 'Teorema di Stokes')."
+          },
+          "body": {
+            "type": "string",
+            "description": "Corpo del callout, supporta formule inline $...$."
+          },
+          "ordered": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "headers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "code": {
+            "type": "string",
+            "description": "Codice TikZ (iniziando con \\begin{tikzpicture}) oppure codice sorgente (per type='code')."
+          },
+          "language": {
+            "type": "string"
+          },
+          "pageIndex": {
+            "type": "integer",
+            "description": "Indice 0-based della pagina di input da cui proviene eventuale figura/schema."
+          },
+          "figureBox": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Bounding box normalizzato [ymin, xmin, ymax, xmax] tra 0 e 1000 dell'eventuale disegno."
+          }
+        }
+      }
+    }
+  }
+}

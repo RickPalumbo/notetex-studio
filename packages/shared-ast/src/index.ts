@@ -153,7 +153,15 @@ export const NoteDocumentSchema = z.object({
   sourceType: z.enum(["image", "pdf", "docx", "demo", "manual"]).default("manual"),
   pageCount: z.number().int().min(1).default(1),
   ocrEngine: z
-    .enum(["gemini-3.8-flash", "docx-parser", "local-fallback", "manual"])
+    .enum([
+      "gemini-3.8-flash",
+      "docx-parser",
+      "local-fallback",
+      "manual",
+      "agent-vision",
+      "agensi-tool",
+      "external-ocr",
+    ])
     .optional(),
   lastCompiledAt: z.string().optional(),
   createdAt: z.string(),
