@@ -9,9 +9,10 @@
   ],
   "scripts": {
     "dev": "npm run dev --workspace=apps/web",
-    "build": "npm run build --workspace=packages/shared-ast && npm run build --workspace=packages/latex-compiler && npm run build --workspace=packages/ai-pipeline && npm run build --workspace=apps/web",
-    "build:packages": "npm run build --workspace=packages/shared-ast && npm run build --workspace=packages/latex-compiler && npm run build --workspace=packages/ai-pipeline",
-    "test": "npm run test --workspace=packages/shared-ast && npm run test --workspace=packages/latex-compiler && npm run test --workspace=packages/ai-pipeline",
-    "typecheck": "npm run build:packages && npm run typecheck --workspace=packages/shared-ast && npm run typecheck --workspace=packages/latex-compiler && npm run typecheck --workspace=packages/ai-pipeline && npm run typecheck --workspace=apps/web"
+    "build": "npm run build --workspace=packages/shared-ast && npm run build --workspace=packages/latex-compiler && npm run build --workspace=packages/ai-pipeline && npm run build --workspace=packages/skill-cli && npm run build --workspace=apps/web",
+    "build:packages": "npm run build --workspace=packages/shared-ast && npm run build --workspace=packages/latex-compiler && npm run build --workspace=packages/ai-pipeline && npm run build --workspace=packages/skill-cli",
+    "test": "npm run test --workspace=packages/shared-ast && npm run test --workspace=packages/latex-compiler && npm run test --workspace=packages/ai-pipeline && npm run test --workspace=packages/skill-cli",
+    "typecheck": "npm run build:packages && npm run typecheck --workspace=packages/shared-ast && npm run typecheck --workspace=packages/latex-compiler && npm run typecheck --workspace=packages/ai-pipeline && npm run typecheck --workspace=packages/skill-cli && npm run typecheck --workspace=apps/web",
+    "skill": "node scripts/notetex-skill.mjs"
   }
 }

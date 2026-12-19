@@ -4,6 +4,7 @@ import type { NoteDocument, TemplateId } from "@notetex/shared-ast";
 import {
   compileLatexToPdf,
   generateLatexSource,
+  parseTectonicDiagnostics,
   richTextToLatex,
   sanitizeLatexFragment,
   validateTikzSnippet,
@@ -133,4 +134,62 @@ test("validateTikzSnippet catches invalid TikZ and passes valid TikZ", async () 
     "\\begin{tikzpicture}\\undefinedtikzmacro{foo}\\end{tikzpicture}"
   );
   assert.equal(invalid.valid, false);
+});
+
+test("parseTectonicDiagnostics classifies compiler errors and warnings", () => {
+  const missingBinary = parseTectonicDiagnostics("", {
+    spawnError: "spawn tectonic ENOENT",
+    tectonicCmd: "tectonic",
+  });
+  assert.equal(missingBinary.length, 1);
+  assert.equal(missingBinary[0]?.category, "missing-binary");
+  assert.equal(missingBinary[0]?.severity, "error");
+
+  const timedOut = parseTectonicDiagnostics("", {
+    timedOut: true,
+    spawnError: "Timeout compilazione superato (45000 ms).",
+  });
+  assert.equal(timedOut.length, 1);
+  assert.equal(timedOut[0]?.category, "timeout");
+
+  const sampleLog = [
+    "note: Running TeX ...",
+    "! Undefined control sequence.",
+    "l.42 \\fooMacro{bar}",
+    "! Missing $ inserted.",
+    "l.55 x_1 + y_2",
+    "! Package tikz Error: Giving up on this path.",
+    "l.61 \\draw (0,0) -- ;",
+    "! LaTeX Error: \\begin{itemize} on input line 70 ended by \\end{document}.",
+    "l.75 \\end{document}",
+    "LaTeX Warning: Reference `eq:missing' on page 1 undefined on input line 12.",
+  ].join("\n");
+
+  const parsed = parseTectonicDiagnostics(sampleLog);
+  const byLine = new Map(parsed.map((d) => [d.line, d]));
+  assert.equal(byLine.get(42)?.category, "undefined-control-sequence");
+  assert.equal(byLine.get(42)?.snippet, "\\fooMacro{bar}");
+  assert.equal(byLine.get(55)?.category, "math-error");
+  assert.equal(byLine.get(61)?.category, "tikz-error");
+  assert.equal(byLine.get(75)?.category, "environment-mismatch");
+  assert.equal(byLine.get(12)?.severity, "warning");
+});
+
+test("compileLatexToPdf returns structured diagnostics on broken LaTeX", async () => {
+  const brokenTex = [
+    String.raw`\documentclass{article}`,
+    String.raw`\begin{document}`,
+    String.raw`\undefinednotetexmacro{x}`,
+    String.raw`\end{document}`,
+  ].join("\n");
+
+  const res = await compileLatexToPdf({ tex: brokenTex, timeoutMs: 60000 });
+  assert.equal(res.success, false);
+  assert.ok(Array.isArray(res.diagnostics) && res.diagnostics.length > 0);
+  assert.ok(
+    res.diagnostics.some(
+      (d) => d.severity === "error" && d.category === "undefined-control-sequence"
+    ),
+    JSON.stringify(res.diagnostics)
+  );
 });

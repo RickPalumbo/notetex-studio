@@ -1,8 +1,20 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
+import { parseTectonicDiagnostics, type LatexDiagnostic } from "./diagnostics.js";
 import { sanitizeAssetFilename, sanitizeTikzCode } from "./escape.js";
+
+const execFileAsync = promisify(execFile);
+
+export interface TectonicAvailability {
+  available: boolean;
+  command: string;
+  version?: string;
+  cacheDetected: boolean;
+  error?: string;
+}
 
 export interface CompilePdfOptions {
   tex: string;
@@ -18,6 +30,8 @@ export interface CompilePdfResult {
   logs: string;
   durationMs: number;
   errorMessage?: string;
+  exitCode?: number | null;
+  diagnostics?: LatexDiagnostic[];
 }
 
 async function hasTectonicCache(): Promise<boolean> {
@@ -38,12 +52,45 @@ async function hasTectonicCache(): Promise<boolean> {
   return false;
 }
 
+export async function checkTectonicAvailability(
+  tectonicPath?: string
+): Promise<TectonicAvailability> {
+  const command = tectonicPath || process.env.TECTONIC_PATH || "tectonic";
+  const cacheDetected = await hasTectonicCache();
+
+  try {
+    const { stdout } = await execFileAsync(command, ["--version"], {
+      timeout: 5000,
+      windowsHide: true,
+    });
+    return {
+      available: true,
+      command,
+      version: stdout.trim() || undefined,
+      cacheDetected,
+    };
+  } catch (err) {
+    return {
+      available: false,
+      command,
+      cacheDetected,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 function runTectonicProcess(
   tectonicCmd: string,
   args: string[],
   cwd: string,
   timeoutMs: number
-): Promise<{ code: number | null; stdout: string; stderr: string; spawnError?: string }> {
+): Promise<{
+  code: number | null;
+  stdout: string;
+  stderr: string;
+  spawnError?: string;
+  timedOut?: boolean;
+}> {
   return new Promise((resolve) => {
     const child = spawn(tectonicCmd, args, {
       cwd,
@@ -69,7 +116,7 @@ function runTectonicProcess(
 
     child.on("error", (err) => {
       clearTimeout(timer);
-      resolve({ code: -1, stdout, stderr, spawnError: err.message });
+      resolve({ code: -1, stdout, stderr, spawnError: err.message, timedOut: false });
     });
 
     child.on("close", (code) => {
@@ -80,10 +127,11 @@ function runTectonicProcess(
           stdout,
           stderr: `${stderr}\nTimeout compilazione superato (${timeoutMs} ms).`,
           spawnError: `Timeout compilazione superato (${timeoutMs} ms).`,
+          timedOut: true,
         });
         return;
       }
-      resolve({ code, stdout, stderr });
+      resolve({ code, stdout, stderr, timedOut: false });
     });
   });
 }
@@ -132,6 +180,11 @@ export async function compileLatexToPdf(options: CompilePdfOptions): Promise<Com
     }
 
     const logs = [run.stdout, run.stderr].filter(Boolean).join("\n").trim();
+    const diagnostics = parseTectonicDiagnostics(logs, {
+      spawnError: run.spawnError,
+      timedOut: run.timedOut,
+      tectonicCmd,
+    });
 
     if (run.spawnError) {
       return {
@@ -139,6 +192,8 @@ export async function compileLatexToPdf(options: CompilePdfOptions): Promise<Com
         logs,
         durationMs: Date.now() - startedAt,
         errorMessage: `Impossibile avviare Tectonic (${tectonicCmd}): ${run.spawnError}`,
+        exitCode: run.code,
+        diagnostics,
       };
     }
 
@@ -148,6 +203,8 @@ export async function compileLatexToPdf(options: CompilePdfOptions): Promise<Com
         logs,
         durationMs: Date.now() - startedAt,
         errorMessage: extractRelevantLatexError(logs) || `Tectonic terminato con codice ${run.code}.`,
+        exitCode: run.code,
+        diagnostics,
       };
     }
 
@@ -159,6 +216,8 @@ export async function compileLatexToPdf(options: CompilePdfOptions): Promise<Com
       pdfBuffer,
       logs,
       durationMs: Date.now() - startedAt,
+      exitCode: run.code,
+      diagnostics,
     };
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
